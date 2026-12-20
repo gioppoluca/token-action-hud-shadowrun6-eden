@@ -1,3 +1,6 @@
+import { canDriveItem, hasOperator, isVehicle, isVehicleItem, vehicleLabel, prepareWeaponRoll } from './vehicle-tests.js'
+import { prepareSpirit } from './spirit-powers.js'
+import { rollTestWithTarget, rollWithTarget } from './opposition.js'
 import { Utils } from './utils.js'
 
 export let RollHandler = null
@@ -39,7 +42,19 @@ Hooks.once('tokenActionHudCoreApiReady', async (coreModule) => {
         async handleGroupClick(_event, _group) { }
 
         async #handleAction(event, actor, token, actionTypeId, actionId) {
+            // Previously saved skill buttons must also use the vehicle's prepared pools.
+            if (isVehicle(actor)) {
+                if (['skill', 'defense', 'utilityTest'].includes(actionTypeId) && !hasOperator(actor)) {
+                    return ui.notifications.warn(vehicleLabel('missingPilot'))
+                }
+                if (actionTypeId === 'skill') return rollWithTarget(actor, token, actionId)
+            }
             switch (actionTypeId) {
+                case 'spirit': {
+                    const result = await prepareSpirit(actor, token, actionId, this.isRenderItem())
+                    if (result?.test) return rollTestWithTarget(result.actor, result.token, result.test)
+                    return
+                }
                 case 'attribute':
                     return this.#handleAttributeAction(actor, actionId)
                 case 'derived':
@@ -56,6 +71,8 @@ Hooks.once('tokenActionHudCoreApiReady', async (coreModule) => {
                     return this.#handleResistanceAction(actor, actionId)
                 case 'matrix':
                     return this.#handleMatrixAction(actor, actionId)
+                case 'utilityTest':
+                    return rollWithTarget(actor, token, actionId)
                 case 'utility':
                     return this.#handleUtilityAction(token, actionId)
                 default:
@@ -145,6 +162,12 @@ Hooks.once('tokenActionHudCoreApiReady', async (coreModule) => {
             const item = actor.items.get(itemId)
             if (!item) return
 
+            if (isVehicleItem(item)) {
+                if (canDriveItem(item)) {
+                    return rollWithTarget(actor, null, `handling.${item.id}`)
+                }
+                return this.#toChat(item)
+            }
             if (this.#isWeaponOrSkillGear(item)) return this.#rollGear(actor, item)
             if (item.type === 'spell') return this.#rollSpell(actor, item, false)
             if (item.type === 'ritual') return this.#rollSpell(actor, item, true)
@@ -173,17 +196,18 @@ Hooks.once('tokenActionHudCoreApiReady', async (coreModule) => {
         async #handleResistanceAction(actor, rollId) {
             const rollTypes = await Utils.importRollTypes()
             const defensePool = this.#systemProperty(actor, `defensepool.${rollId}`)
-            const label = Utils.localize(`shadowrun6.defense.${rollId}`, this.#humanize(rollId))
+            const label = isVehicle(actor) ? Utils.localize('tokenActionHud.shadowrun6.resistanceDamagePhysical')
+                : Utils.localize(`shadowrun6.defense.${rollId}`, this.#humanize(rollId))
             const rollType = ['damage_physical', 'damage_astral'].includes(rollId)
                 ? rollTypes.RollType?.Soak ?? 'soak'
                 : rollTypes.RollType?.Common ?? 'common'
 
             const roll = this.#preparedRoll(rollTypes, rollType)
             roll.pool = this.#pool(defensePool)
-            roll.actionText = game.sr6?.utils?.rollText?.('defense-roll skill-pool', rollId) ?? label
+            roll.actionText = isVehicle(actor) ? label : game.sr6?.utils?.rollText?.('defense-roll skill-pool', rollId) ?? label
             roll.checkText = roll.actionText
             roll.title = roll.actionText
-            roll.threshold = 1
+            roll.threshold = isVehicle(actor) ? 0 : 1
             roll.allowBuyHits = false
             roll.performer = actor.system
 
@@ -221,10 +245,8 @@ Hooks.once('tokenActionHudCoreApiReady', async (coreModule) => {
         }
 
         async #rollGear(actor, item) {
-            const rollTypes = await Utils.importRollTypes()
-            const roll = new rollTypes.WeaponRoll(actor, item)
-            roll.useWildDie = item.system?.wild ? 1 : 0
-
+            const roll = await prepareWeaponRoll(actor, item)
+            if (!roll) return
             if (typeof actor.rollItem === 'function') return actor.rollItem(roll)
             return this.#fallbackPoolRoll(actor, item.system?.pool ?? 0, item.name)
         }

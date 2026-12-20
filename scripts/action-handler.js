@@ -1,3 +1,6 @@
+import { canDriveItem, hasOperator, isVehicle, isVehicleItem, linkedVehicle, vehicleLabel } from './vehicle-tests.js'
+import { spiritActions } from './spirit-powers.js'
+import { utilityTests } from './utility-tests.js'
 import { ACTION_TYPE, ATTRIBUTE_IDS, DEFENSE_ACTIONS, DERIVED_ACTIONS, RESISTANCE_ACTIONS } from './constants.js'
 import { Utils } from './utils.js'
 
@@ -32,7 +35,7 @@ Hooks.once('tokenActionHudCoreApiReady', async (coreModule) => {
         #buildActorActions() {
             this.#buildAttributes()
             this.#buildDerivedActions()
-            this.#buildSkills()
+            if (!isVehicle(this.actor)) this.#buildSkills()
             this.#buildItems()
             this.#buildDefenseActions()
             this.#buildResistanceActions()
@@ -108,16 +111,40 @@ Hooks.once('tokenActionHudCoreApiReady', async (coreModule) => {
             this.addActions(actions, { id: 'skills', type: 'system' })
         }
 
+        // Old saved layouts used magic_* and resonance_* under magicResonance.
+        // Restore only orphaned groups for this render, keeping custom layouts untouched.
+        #restoreMagicGroups() {
+            const handler = this.groupHandler
+            const saved = handler?.userGroups
+            if (!saved?.magicResonance || saved.magicResonance.selected === false) return
+            for (const [prefix, id] of [['magic', 'spells'], ['magic', 'rituals'], ['magic', 'powers'], ['resonance', 'resonance']]) {
+                const group = saved[prefix + '_' + id]
+                if (saved[prefix] || group?.id !== id || group.type !== 'system' || group.selected === false) continue
+                if (handler.getGroups({ id, type: 'system' }).length) continue
+                handler.addGroup({ ...group }, { nestId: 'magicResonance', level: 1 })
+            }
+        }
+
         #buildItems() {
+            this.#restoreMagicGroups()
             const groups = new Map()
 
+            const spirit = spiritActions(this.actor)
+            if (spirit.length) groups.set('powers', spirit.map(({ id, name }) => ({
+                id: 'spirit.' + id, name, listName: this.#listName('item', name),
+                encodedValue: ['spirit', id].join(this.delimiter)
+            })))
             for (const item of this.items) {
-                const groupId = this.#itemGroupId(item)
+                if (item.type === 'critterpower' && this.actor.type?.toLowerCase() === 'spirit') continue
+                let groupId = this.#itemGroupId(item)
+                if (groupId === 'weapons' && isVehicle(this.actor)) groupId = 'vehicleWeapons'
                 if (!groupId) continue
                 if (!this.displayPassiveItems && !this.#isRollableItem(item)) continue
 
                 const actions = groups.get(groupId) ?? []
-                const name = this.#itemName(item)
+                const name = groupId === 'vehicleWeapons'
+                    ? `${vehicleLabel(this.actor.system.vehicle?.opMode === 'autonomous' ? 'autoFire' : 'mounted')}: ${item.name}`
+                    : this.#itemName(item)
 
                 actions.push({
                     id: item.id,
@@ -126,7 +153,7 @@ Hooks.once('tokenActionHudCoreApiReady', async (coreModule) => {
                     encodedValue: ['item', item.id].join(this.delimiter)
                 })
 
-                if (groupId === 'weapons' && this.#canReload(item)) {
+                if (['weapons', 'vehicleWeapons'].includes(groupId) && this.#canReload(item)) {
                     const reloadName = `${coreModule.api.Utils.i18n('tokenActionHud.shadowrun6.reload')}: ${this.#ammoName(item)}`
                     actions.push({
                         id: `${item.id}.reload`,
@@ -146,6 +173,7 @@ Hooks.once('tokenActionHudCoreApiReady', async (coreModule) => {
 
         #buildDefenseActions() {
             const actions = DEFENSE_ACTIONS
+                .filter(action => !isVehicle(this.actor) || (action.id === 'physical' && hasOperator(this.actor)))
                 .map(action => [action, this.#systemProperty(`defensepool.${action.id}`)])
                 .filter(([, defensePool]) => defensePool)
                 .map(([action, defensePool]) => {
@@ -163,6 +191,7 @@ Hooks.once('tokenActionHudCoreApiReady', async (coreModule) => {
 
         #buildResistanceActions() {
             const actions = RESISTANCE_ACTIONS
+                .filter(action => !isVehicle(this.actor) || action.id === 'damage_physical')
                 .map(action => [action, this.#systemProperty(`defensepool.${action.id}`)])
                 .filter(([, defensePool]) => defensePool)
                 .map(([action, defensePool]) => {
@@ -199,16 +228,40 @@ Hooks.once('tokenActionHudCoreApiReady', async (coreModule) => {
         }
 
         #buildUtilityActions() {
-            const actions = [
-                {
-                    id: 'endTurn',
-                    name: coreModule.api.Utils.i18n('tokenActionHud.endTurn'),
-                    listName: coreModule.api.Utils.i18n('tokenActionHud.endTurn'),
-                    encodedValue: ['utility', 'endTurn'].join(this.delimiter)
+            const groups = new Map()
+            if (this.actor) {
+                const append = (test, linked) => {
+                    const name = linked ? `${test.name} · ${linked.name}` : test.name
+                    const id = linked ? `linked.${linked.id}.${test.id}` : test.id
+                    const actions = groups.get(test.group) ?? []
+                    actions.push({
+                        id: `utility.${id}`,
+                        name: this.#nameWithPool(name, test.pool),
+                        listName: this.#listName(test.vehicle ? 'vehicle' : 'utility', name),
+                        encodedValue: ['utilityTest', id].join(this.delimiter)
+                    })
+                    groups.set(test.group, actions)
                 }
-            ]
+                for (const test of utilityTests(this.actor, this.displayZeroSkills)) append(test)
+                if (this.actor.id && !isVehicle(this.actor)) {
+                    for (const vehicle of game.actors.values()) {
+                        if (!linkedVehicle(this.actor, vehicle)) continue
+                        for (const test of utilityTests(vehicle, this.displayZeroSkills)) {
+                            if (!['chasePool', 'deadStop'].includes(test.id)) append(test, vehicle)
+                        }
+                    }
+                }
+            }
 
-            this.addActions(actions, { id: 'utility', type: 'system' })
+            const general = groups.get('utility') ?? []
+            general.push({
+                id: 'endTurn',
+                name: coreModule.api.Utils.i18n('tokenActionHud.endTurn'),
+                listName: coreModule.api.Utils.i18n('tokenActionHud.endTurn'),
+                encodedValue: ['utility', 'endTurn'].join(this.delimiter)
+            })
+            groups.set('utility', general)
+            for (const [id, actions] of groups) this.addActions(actions, { id, type: 'system' })
         }
 
         #shouldShowAttribute(attributeId, attribute) {
@@ -340,6 +393,7 @@ Hooks.once('tokenActionHudCoreApiReady', async (coreModule) => {
         #gearGroupId(item) {
             const gearType = item.system?.type ?? ''
             const subtype = item.system?.subtype ?? ''
+            if (isVehicleItem(item)) return 'gear'
             if (gearType.startsWith('WEAPON_')) return 'weapons'
             if (gearType === 'ARMOR' || Number(item.system?.defense ?? 0) > 0) return 'armor'
             if (['CYBERWARE', 'BIOWARE'].includes(gearType) || subtype.includes('CYBERWARE') || subtype.includes('BIOWARE')) return 'augmentations'
@@ -347,6 +401,7 @@ Hooks.once('tokenActionHudCoreApiReady', async (coreModule) => {
         }
 
         #isRollableItem(item) {
+            if (isVehicleItem(item)) return canDriveItem(item)
             if (item.type === 'spell' || item.type === 'ritual' || item.type === 'complexform' || item.type === 'spritepower') return true
             return Boolean(item.system?.skill)
         }

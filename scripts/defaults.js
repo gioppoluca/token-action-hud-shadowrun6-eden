@@ -52,10 +52,10 @@ Hooks.once('tokenActionHudCoreApiReady', async (coreModule) => {
                 id: 'magicResonance',
                 name: coreModule.api.Utils.i18n('tokenActionHud.shadowrun6.magicResonance'),
                 groups: [
-                    { ...groups.spells, nestId: 'magic_spells' },
-                    { ...groups.rituals, nestId: 'magic_rituals' },
-                    { ...groups.powers, nestId: 'magic_powers' },
-                    { ...groups.resonance, nestId: 'resonance_resonance' }
+                    { ...groups.spells, nestId: 'magicResonance_spells' },
+                    { ...groups.rituals, nestId: 'magicResonance_rituals' },
+                    { ...groups.powers, nestId: 'magicResonance_powers' },
+                    { ...groups.resonance, nestId: 'magicResonance_resonance' }
                 ]
             },
             {
@@ -67,10 +67,25 @@ Hooks.once('tokenActionHudCoreApiReady', async (coreModule) => {
                 ]
             },
             {
+                nestId: 'vehicles',
+                id: 'vehicles',
+                name: coreModule.api.Utils.i18n('tokenActionHud.shadowrun6.vehicle.title'),
+                groups: [
+                    { ...groups.driving, nestId: 'vehicles_driving' },
+                    { ...groups.vehicleWeapons, nestId: 'vehicles_weapons' },
+                    { ...groups.vehicleSensors, nestId: 'vehicles_sensors' }
+                ]
+            },
+            {
                 nestId: 'utility',
                 id: 'utility',
                 name: coreModule.api.Utils.i18n('tokenActionHud.utility'),
                 groups: [
+                    { ...groups.social, nestId: 'utility_social' },
+                    { ...groups.socialDefense, nestId: 'utility_socialDefense' },
+                    { ...groups.stealth, nestId: 'utility_stealth' },
+                    { ...groups.investigation, nestId: 'utility_investigation' },
+                    { ...groups.exploration, nestId: 'utility_exploration' },
                     { ...groups.utility, nestId: 'utility_utility' }
                 ]
             }

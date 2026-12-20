@@ -36,6 +36,7 @@ export const ACTION_TYPE = {
     reload: 'tokenActionHud.shadowrun6.reload',
     resistance: 'tokenActionHud.shadowrun6.resistance',
     skill: 'tokenActionHud.shadowrun6.skill',
+    vehicle: 'tokenActionHud.shadowrun6.vehicle.title',
     utility: 'tokenActionHud.utility'
 }
 
@@ -59,7 +60,15 @@ export const GROUP = {
     defense: { id: 'defense', name: 'tokenActionHud.shadowrun6.defense', type: 'system' },
     resistance: { id: 'resistance', name: 'tokenActionHud.shadowrun6.resistance', type: 'system' },
     combat: { id: 'combat', name: 'tokenActionHud.combat', type: 'system' },
-    utility: { id: 'utility', name: 'tokenActionHud.utility', type: 'system' }
+    driving: { id: 'driving', name: 'tokenActionHud.shadowrun6.vehicle.driving', type: 'system' },
+    vehicleWeapons: { id: 'vehicleWeapons', name: 'tokenActionHud.shadowrun6.vehicle.vehicleWeapons', type: 'system' },
+    vehicleSensors: { id: 'vehicleSensors', name: 'tokenActionHud.shadowrun6.vehicle.vehicleSensors', type: 'system' },
+    social: { id: 'social', name: 'tokenActionHud.shadowrun6.social', type: 'system' },
+    socialDefense: { id: 'socialDefense', name: 'tokenActionHud.shadowrun6.socialDefense', type: 'system' },
+    stealth: { id: 'stealth', name: 'tokenActionHud.shadowrun6.stealth', type: 'system' },
+    investigation: { id: 'investigation', name: 'tokenActionHud.shadowrun6.investigation', type: 'system' },
+    exploration: { id: 'exploration', name: 'tokenActionHud.shadowrun6.exploration', type: 'system' },
+    utility: { id: 'utility', name: 'tokenActionHud.shadowrun6.general', type: 'system' }
 }
 
 export const ATTRIBUTE_IDS = ['bod', 'agi', 'rea', 'str', 'wil', 'log', 'int', 'cha', 'mag', 'res']
